@@ -13,6 +13,7 @@ const db = require("./db");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const IS_PROD = process.env.NODE_ENV === "production";
 const BLOCKED_WORDS = ["abuse", "hate", "loser", "idiot", "stupid", "trash"];
 const CAPTCHA_MODE = process.env.CAPTCHA_MODE === "turnstile" ? "turnstile" : "math";
 const TURNSTILE_SITE_KEY = process.env.TURNSTILE_SITE_KEY || "";
@@ -34,7 +35,12 @@ const upload = multer({
   limits: { fileSize: 8 * 1024 * 1024 },
   fileFilter: (_, file, cb) => {
     const allowed = ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg"];
-    cb(null, allowed.includes(file.mimetype));
+    if (!allowed.includes(file.mimetype)) {
+      const err = new Error("Unsupported file type. Please upload JPG, PNG, WEBP images or MP3/MP4/WAV/OGG audio.");
+      err.code = "UNSUPPORTED_FILE_TYPE";
+      return cb(err);
+    }
+    return cb(null, true);
   }
 });
 
@@ -61,6 +67,25 @@ function toSafeInt(value, fallback = 0) {
 
 function safeText(value) {
   return String(value || "").replace(/[\r\n\t]+/g, " ").trim();
+}
+
+function isValidUsername(username) {
+  return /^[a-z0-9_]{3,24}$/.test(username);
+}
+
+function isValidEmail(email) {
+  if (!email) {
+    return true;
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function parseRating(value) {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 5) {
+    return null;
+  }
+  return parsed;
 }
 
 function detectBlockedWords(texts) {
@@ -239,8 +264,9 @@ function validateCaptcha(req, provided) {
 }
 
 async function validateCaptchaForRequest(req) {
+  const body = req.body || {};
   if (CAPTCHA_MODE === "turnstile" && TURNSTILE_SECRET_KEY) {
-    const token = req.body["cf-turnstile-response"] || "";
+    const token = body["cf-turnstile-response"] || "";
     if (!token) {
       return false;
     }
@@ -263,7 +289,7 @@ async function validateCaptchaForRequest(req) {
     }
   }
 
-  return validateCaptcha(req, req.body.captcha_answer);
+  return validateCaptcha(req, body.captcha_answer);
 }
 
 async function maybeSendEmail(userId, subject, text) {
@@ -342,15 +368,34 @@ function drawEntryCard(doc, entry, index, y) {
 
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
+app.disable("x-powered-by");
 
-app.use(express.urlencoded({ extended: true }));
+if (process.env.TRUST_PROXY === "true") {
+  app.set("trust proxy", 1);
+}
+
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  next();
+});
+
+app.use(express.urlencoded({ extended: true, limit: "200kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/uploads", express.static(uploadDir));
 app.use(
   session({
     secret: process.env.SESSION_SECRET || "slam-book-dev-secret",
     resave: false,
-    saveUninitialized: false
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: IS_PROD,
+      maxAge: 1000 * 60 * 60 * 24 * 14
+    }
   })
 );
 
@@ -599,28 +644,48 @@ app.post("/signup", async (req, res) => {
     return res.render("signup", { error: "Too many signup attempts. Please try again later." });
   }
 
-  const { username, password, name, email } = req.body;
+  const username = String(req.body.username || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  const name = String(req.body.name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+
   if (!username || !password || !name) {
     return res.render("signup", { error: "All fields are required." });
   }
 
-  const existing = getUserByUsername.get(username.trim().toLowerCase());
+  if (!isValidUsername(username)) {
+    return res.render("signup", { error: "Username must be 3-24 chars (a-z, 0-9, underscore)." });
+  }
+
+  if (password.length < 6 || password.length > 72) {
+    return res.render("signup", { error: "Password must be 6-72 characters." });
+  }
+
+  if (name.length < 2 || name.length > 60) {
+    return res.render("signup", { error: "Name must be between 2 and 60 characters." });
+  }
+
+  if (email.length > 254 || !isValidEmail(email)) {
+    return res.render("signup", { error: "Please enter a valid email address." });
+  }
+
+  const existing = getUserByUsername.get(username);
   if (existing) {
     return res.render("signup", { error: "Username already exists." });
   }
 
   const password_hash = await bcrypt.hash(password, 10);
   createUser.run({
-    username: username.trim().toLowerCase(),
+    username,
     password_hash,
-    name: name.trim(),
-    email: (email || "").trim().toLowerCase(),
+    name,
+    email,
     bio: "",
     photo_url: "",
     email_notifications: 0
   });
 
-  const user = getUserByUsername.get(username.trim().toLowerCase());
+  const user = getUserByUsername.get(username);
   req.session.user = {
     id: user.id,
     username: user.username,
@@ -879,7 +944,7 @@ app.get("/timeline", ensureAuth, (req, res) => {
 });
 
 app.post("/groups/create", ensureAuth, (req, res) => {
-  const name = (req.body.name || "").trim();
+  const name = (req.body.name || "").trim().slice(0, 60);
   if (!name) {
     return res.redirect("/dashboard");
   }
@@ -911,7 +976,7 @@ app.post("/groups/create", ensureAuth, (req, res) => {
 
 app.post("/groups/join", ensureAuth, (req, res) => {
   const inviteCode = (req.body.invite_code || "").trim().toUpperCase();
-  if (!inviteCode) {
+  if (!/^[A-Z0-9]{6}$/.test(inviteCode)) {
     return res.redirect("/dashboard");
   }
 
@@ -946,19 +1011,28 @@ app.post("/groups/join", ensureAuth, (req, res) => {
 
 app.post("/settings", ensureAuth, (req, res) => {
   const user = getUserById.get(req.session.user.id);
+  const name = (req.body.name || user.name).trim().slice(0, 60);
+  const email = (req.body.email || "").trim().toLowerCase();
+  const bio = (req.body.bio || "").trim().slice(0, 500);
+  const photoUrl = (req.body.photo_url || "").trim().slice(0, 500);
+
+  if (!name || name.length < 2 || !isValidEmail(email)) {
+    return res.redirect("/dashboard");
+  }
+
   updateSettings.run({
     id: user.id,
     allow_anonymous: req.body.allow_anonymous ? 1 : 0,
     require_approval: req.body.require_approval ? 1 : 0,
     is_public_form: req.body.is_public_form ? 1 : 0,
     email_notifications: req.body.email_notifications ? 1 : 0,
-    email: (req.body.email || "").trim().toLowerCase(),
-    bio: (req.body.bio || "").trim(),
-    photo_url: (req.body.photo_url || "").trim(),
-    name: (req.body.name || user.name).trim()
+    email,
+    bio,
+    photo_url: photoUrl,
+    name
   });
 
-  req.session.user.name = (req.body.name || user.name).trim();
+  req.session.user.name = name;
   res.redirect("/dashboard");
 });
 
@@ -1128,6 +1202,19 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
     return res.status(404).render("not-found");
   }
 
+  const promptHints = buildSmartPrompts("friend", "");
+  const renderSlamForm = ({ error = null, success = null } = {}) =>
+    res.render("slam-form", {
+      targetUser: user,
+      error,
+      success,
+      captchaQuestion: issueCaptcha(req),
+      captchaMode: CAPTCHA_MODE,
+      turnstileSiteKey: TURNSTILE_SITE_KEY,
+      promptHints
+    });
+
+  const form = req.body || {};
   const {
     from_name,
     is_anonymous,
@@ -1140,79 +1227,62 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
     kindness_rating
     ,
     captcha_answer
-  } = req.body;
+  } = form;
+
+  const normalizedFromName = String(from_name || "").trim().slice(0, 60);
+  const normalizedFirstImpression = String(first_impression || "").trim();
+  const normalizedBestMemory = String(best_memory || "").trim();
+  const normalizedOneWord = String(one_word || "").trim();
+  const normalizedGroupCode = (group_code || "").trim().toUpperCase();
+  const parsedFunRating = parseRating(fun_rating);
+  const parsedLooksRating = parseRating(looks_rating);
+  const parsedKindnessRating = parseRating(kindness_rating);
 
   const submitLimiterKey = `submit:${user.id}:${req.ip || "ip"}`;
   if (isRateLimited(submitLimiterKey, 8, 10 * 60 * 1000)) {
-    return res.render("slam-form", {
-      targetUser: user,
-      error: "Too many submissions from this network. Please wait and try again.",
-      success: null,
-      captchaQuestion: issueCaptcha(req),
-      captchaMode: CAPTCHA_MODE,
-      turnstileSiteKey: TURNSTILE_SITE_KEY
-    });
+    return renderSlamForm({ error: "Too many submissions from this network. Please wait and try again." });
   }
 
-  if (!first_impression || !best_memory || !one_word || !fun_rating || !looks_rating || !kindness_rating) {
-    return res.render("slam-form", {
-      targetUser: user,
-      error: "Please answer all required questions.",
-      success: null,
-      captchaQuestion: issueCaptcha(req),
-      captchaMode: CAPTCHA_MODE,
-      turnstileSiteKey: TURNSTILE_SITE_KEY
-    });
+  if (
+    !normalizedFirstImpression ||
+    !normalizedBestMemory ||
+    !normalizedOneWord ||
+    parsedFunRating === null ||
+    parsedLooksRating === null ||
+    parsedKindnessRating === null
+  ) {
+    return renderSlamForm({ error: "Please answer all required questions." });
+  }
+
+  if (
+    normalizedFirstImpression.length > 300 ||
+    normalizedBestMemory.length > 1000 ||
+    normalizedOneWord.length > 40 ||
+    normalizedFromName.length > 60
+  ) {
+    return renderSlamForm({ error: "Please keep your answers concise (within character limits)." });
   }
 
   const captchaValid = await validateCaptchaForRequest(req);
   if (!captchaValid) {
-    return res.render("slam-form", {
-      targetUser: user,
-      error: "CAPTCHA verification failed. Please solve it again.",
-      success: null,
-      captchaQuestion: issueCaptcha(req),
-      captchaMode: CAPTCHA_MODE,
-      turnstileSiteKey: TURNSTILE_SITE_KEY
-    });
+    return renderSlamForm({ error: "CAPTCHA verification failed. Please solve it again." });
   }
 
   const anonymous = is_anonymous === "on";
   if (anonymous && !user.allow_anonymous) {
-    return res.render("slam-form", {
-      targetUser: user,
-      error: "Anonymous responses are disabled for this user.",
-      success: null,
-      captchaQuestion: issueCaptcha(req),
-      captchaMode: CAPTCHA_MODE,
-      turnstileSiteKey: TURNSTILE_SITE_KEY
-    });
+    return renderSlamForm({ error: "Anonymous responses are disabled for this user." });
   }
 
   const submitterFingerprint = getSubmitterFingerprint(req);
   if (req.session.user && !anonymous) {
     const alreadySubmittedByUser = getExistingResponseByFromUser.get(user.id, req.session.user.id);
     if (alreadySubmittedByUser) {
-      return res.render("slam-form", {
-        targetUser: user,
-        error: "You have already submitted a slam for this user.",
-        success: null,
-        captchaQuestion: issueCaptcha(req),
-        captchaMode: CAPTCHA_MODE,
-        turnstileSiteKey: TURNSTILE_SITE_KEY
-      });
+      return renderSlamForm({ error: "You have already submitted a slam for this user." });
     }
   } else {
     const alreadySubmittedByDevice = getExistingResponseByFingerprint.get(user.id, submitterFingerprint);
     if (alreadySubmittedByDevice) {
-      return res.render("slam-form", {
-        targetUser: user,
-        error: "This device has already submitted a slam for this user.",
-        success: null,
-        captchaQuestion: issueCaptcha(req),
-        captchaMode: CAPTCHA_MODE,
-        turnstileSiteKey: TURNSTILE_SITE_KEY
-      });
+      return renderSlamForm({ error: "This device has already submitted a slam for this user." });
     }
   }
 
@@ -1220,7 +1290,6 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
   const mediaType = req.file ? req.file.mimetype : "";
 
   let selectedGroupId = null;
-  const normalizedGroupCode = (group_code || "").trim().toUpperCase();
   if (normalizedGroupCode) {
     const group = getGroupByInviteCode.get(normalizedGroupCode);
     if (group) {
@@ -1232,10 +1301,10 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
   }
 
   const matchedBlockedWords = detectBlockedWords([
-    first_impression,
-    best_memory,
-    one_word,
-    from_name
+    normalizedFirstImpression,
+    normalizedBestMemory,
+    normalizedOneWord,
+    normalizedFromName
   ]);
   const autoFlagged = matchedBlockedWords.length > 0;
   const moderationNote = autoFlagged
@@ -1245,14 +1314,14 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
   createResponse.run({
     target_user_id: user.id,
     from_user_id: req.session.user ? req.session.user.id : null,
-    from_name: anonymous ? null : (from_name || "").trim() || null,
+    from_name: anonymous ? null : normalizedFromName || null,
     is_anonymous: anonymous ? 1 : 0,
-    first_impression: first_impression.trim(),
-    best_memory: best_memory.trim(),
-    one_word: one_word.trim(),
-    fun_rating: Number(fun_rating),
-    looks_rating: Number(looks_rating),
-    kindness_rating: Number(kindness_rating),
+    first_impression: normalizedFirstImpression,
+    best_memory: normalizedBestMemory,
+    one_word: normalizedOneWord,
+    fun_rating: parsedFunRating,
+    looks_rating: parsedLooksRating,
+    kindness_rating: parsedKindnessRating,
     status: autoFlagged ? "flagged" : (user.require_approval ? "pending" : "approved"),
     group_id: selectedGroupId,
     is_flagged: autoFlagged ? 1 : 0,
@@ -1264,7 +1333,7 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
 
   const submittedByName = anonymous
     ? "Someone (anonymous)"
-    : ((from_name || "").trim() || (req.session.user ? req.session.user.name : "Someone"));
+    : (normalizedFromName || (req.session.user ? req.session.user.name : "Someone"));
   createNotification.run({
     user_id: user.id,
     type: "new_slam",
@@ -1284,16 +1353,39 @@ app.post("/u/:username/submit", upload.single("media_file"), async (req, res) =>
       : `${submittedByName} submitted a slam entry for you.`
   );
 
-  res.render("slam-form", {
-    targetUser: user,
-    error: null,
+  return renderSlamForm({
     success: autoFlagged
       ? "Slam submitted. It was automatically flagged for moderation review."
-      : "Slam submitted successfully.",
-    captchaQuestion: issueCaptcha(req),
-    captchaMode: CAPTCHA_MODE,
-    turnstileSiteKey: TURNSTILE_SITE_KEY
+      : "Slam submitted successfully."
   });
+});
+
+app.use((err, req, res, next) => {
+  if (!err) {
+    return next();
+  }
+
+  if (req.path.startsWith("/u/") && req.path.endsWith("/submit")) {
+    const username = (req.params.username || "").toLowerCase();
+    const targetUser = getUserByUsername.get(username);
+    if (targetUser) {
+      const uploadError = err.code === "LIMIT_FILE_SIZE"
+        ? "File is too large. Maximum size is 8MB."
+        : "Could not process media upload. Please use a supported file type.";
+      return res.status(400).render("slam-form", {
+        targetUser,
+        error: uploadError,
+        success: null,
+        captchaQuestion: issueCaptcha(req),
+        captchaMode: CAPTCHA_MODE,
+        turnstileSiteKey: TURNSTILE_SITE_KEY,
+        promptHints: buildSmartPrompts("friend", "")
+      });
+    }
+  }
+
+  console.error(err);
+  return res.status(500).send("Something went wrong. Please try again.");
 });
 
 app.use((req, res) => {
@@ -1301,8 +1393,16 @@ app.use((req, res) => {
 });
 
 if (require.main === module) {
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Digital Slam Book running at http://localhost:${PORT}`);
+  });
+
+  server.on("error", (err) => {
+    if (err && err.code === "EADDRINUSE") {
+      console.error(`Port ${PORT} is already in use. Stop the other process or set a different PORT in .env.`);
+      process.exit(1);
+    }
+    throw err;
   });
 }
 

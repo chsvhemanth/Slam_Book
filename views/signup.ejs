@@ -14,17 +14,17 @@
       <section class="auth-card">
         <h1>Create Profile</h1>
         <% if (error) { %>
-          <p class="error"><%= error %></p>
+          <p class="error" role="alert" aria-live="polite"><%= error %></p>
         <% } %>
         <form method="POST" action="/signup">
-          <label>Name</label>
-          <input type="text" name="name" required />
-          <label>Email (optional, for alerts)</label>
-          <input type="email" name="email" />
-          <label>Username</label>
-          <input type="text" name="username" required />
-          <label>Password</label>
-          <input type="password" name="password" required />
+          <label for="name">Name</label>
+          <input id="name" type="text" name="name" minlength="2" maxlength="60" autocomplete="name" required />
+          <label for="email">Email (optional, for alerts)</label>
+          <input id="email" type="email" name="email" maxlength="254" autocomplete="email" />
+          <label for="username">Username</label>
+          <input id="username" type="text" name="username" minlength="3" maxlength="24" pattern="[a-z0-9_]{3,24}" autocomplete="username" required />
+          <label for="password">Password</label>
+          <input id="password" type="password" name="password" minlength="6" maxlength="72" autocomplete="new-password" required />
           <button class="btn" type="submit">Sign Up</button>
         </form>
         <p class="muted">Already have an account? <a href="/login">Login</a></p>

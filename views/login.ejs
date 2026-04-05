@@ -14,13 +14,13 @@
       <section class="auth-card">
         <h1>Welcome Back</h1>
         <% if (error) { %>
-          <p class="error"><%= error %></p>
+          <p class="error" role="alert" aria-live="polite"><%= error %></p>
         <% } %>
         <form method="POST" action="/login">
-          <label>Username</label>
-          <input type="text" name="username" required />
-          <label>Password</label>
-          <input type="password" name="password" required />
+          <label for="username">Username</label>
+          <input id="username" type="text" name="username" autocomplete="username" required />
+          <label for="password">Password</label>
+          <input id="password" type="password" name="password" autocomplete="current-password" required />
           <button class="btn" type="submit">Login</button>
         </form>
         <p class="muted">New here? <a href="/signup">Create an account</a></p>

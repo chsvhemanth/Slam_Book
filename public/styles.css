@@ -168,6 +168,15 @@ h3 {
   cursor: not-allowed;
 }
 
+.btn:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 3px solid #2f7cff;
+  outline-offset: 2px;
+}
+
 .btn.ghost {
   background: #fff;
   color: var(--accent-dark);

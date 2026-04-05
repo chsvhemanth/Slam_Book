@@ -18,16 +18,20 @@ This checklist is designed for your current Express + SQLite app with CAPTCHA, u
 3. Set `CAPTCHA_MODE`:
    - `math` for fallback mode.
    - `turnstile` for production-grade CAPTCHA.
-4. If using Turnstile, set:
+4. Set `NODE_ENV=production` in production.
+5. If app is behind a reverse proxy/load balancer, set `TRUST_PROXY=true`.
+6. Use a free `PORT` value (for local use when default 3000 is occupied).
+7. If using Turnstile, set:
    - `TURNSTILE_SITE_KEY`
    - `TURNSTILE_SECRET_KEY`
-5. Optional email notifications:
+8. Optional email notifications:
    - Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`.
 
 ## 3. Security checklist
 
 - [ ] Run behind HTTPS (reverse proxy or platform TLS).
 - [ ] Set cookie/session secret from env, not hard-coded.
+- [ ] Verify secure cookies in production (`NODE_ENV=production`, `TRUST_PROXY=true` behind proxy).
 - [ ] Restrict upload size and MIME types (already in app; keep as-is or stricter).
 - [ ] Keep blocked words list and moderation settings reviewed regularly.
 - [ ] Backup `slambook.db` on a schedule.

@@ -17,10 +17,10 @@
         <p class="muted">Anti-spam policy: one entry per account or device for each person.</p>
 
         <% if (error) { %>
-          <p class="error"><%= error %></p>
+          <p class="error" role="alert" aria-live="polite"><%= error %></p>
         <% } %>
         <% if (success) { %>
-          <p class="success"><%= success %></p>
+          <p class="success" role="status" aria-live="polite"><%= success %></p>
         <% } %>
 
         <section class="card" style="margin-bottom: 1rem;">
@@ -32,7 +32,7 @@
               <option value="teammate">Teammate</option>
               <option value="senior">Senior</option>
             </select>
-            <input id="prompt-group-code" type="text" placeholder="Optional group code" />
+            <input id="prompt-group-code" type="text" maxlength="6" placeholder="Optional group code" />
             <button class="btn ghost" id="load-smart-prompts" type="button">Get Ideas</button>
           </div>
           <ul id="smart-prompt-list" class="prompt-list">
@@ -43,44 +43,44 @@
         </section>
 
         <form method="POST" action="/u/<%= targetUser.username %>/submit" enctype="multipart/form-data">
-          <label>Your Name (optional)</label>
-          <input type="text" name="from_name" placeholder="Your name" />
+          <label for="from_name">Your Name (optional)</label>
+          <input id="from_name" type="text" name="from_name" maxlength="60" placeholder="Your name" autocomplete="name" />
 
           <label><input type="checkbox" name="is_anonymous" /> Submit anonymously</label>
 
-          <label>Group Code (optional)</label>
-          <input type="text" name="group_code" placeholder="If this is from a specific group" />
+          <label for="group_code">Group Code (optional)</label>
+          <input id="group_code" type="text" name="group_code" maxlength="6" placeholder="If this is from a specific group" />
 
-          <label>First impression?</label>
-          <textarea name="first_impression" rows="2" required></textarea>
+          <label for="first_impression">First impression?</label>
+          <textarea id="first_impression" name="first_impression" rows="2" maxlength="300" required></textarea>
 
-          <label>Best memory with me?</label>
-          <textarea name="best_memory" rows="3" required></textarea>
+          <label for="best_memory">Best memory with me?</label>
+          <textarea id="best_memory" name="best_memory" rows="3" maxlength="1000" required></textarea>
 
-          <label>One word for me?</label>
-          <input type="text" name="one_word" required />
+          <label for="one_word">One word for me?</label>
+          <input id="one_word" type="text" name="one_word" maxlength="40" required />
 
           <div class="rating-grid">
-            <label>Fun (1-5)
-              <input type="number" min="1" max="5" name="fun_rating" required />
+            <label for="fun_rating">Fun (1-5)
+              <input id="fun_rating" type="number" min="1" max="5" name="fun_rating" required />
             </label>
-            <label>Looks (1-5)
-              <input type="number" min="1" max="5" name="looks_rating" required />
+            <label for="looks_rating">Looks (1-5)
+              <input id="looks_rating" type="number" min="1" max="5" name="looks_rating" required />
             </label>
-            <label>Kindness (1-5)
-              <input type="number" min="1" max="5" name="kindness_rating" required />
+            <label for="kindness_rating">Kindness (1-5)
+              <input id="kindness_rating" type="number" min="1" max="5" name="kindness_rating" required />
             </label>
           </div>
 
-          <label>Optional media (image/audio)</label>
-          <input type="file" name="media_file" accept="image/*,audio/*" />
+          <label for="media_file">Optional media (image/audio)</label>
+          <input id="media_file" type="file" name="media_file" accept="image/*,audio/*" />
 
           <% if (captchaMode === 'turnstile' && turnstileSiteKey) { %>
             <label>CAPTCHA</label>
             <div class="cf-turnstile" data-sitekey="<%= turnstileSiteKey %>"></div>
           <% } else { %>
             <label>CAPTCHA: Solve <strong><%= captchaQuestion %></strong></label>
-            <input type="text" name="captcha_answer" placeholder="Enter answer" required />
+            <input type="text" name="captcha_answer" placeholder="Enter answer" inputmode="numeric" maxlength="4" required />
           <% } %>
 
           <button class="btn" type="submit">Submit Slam</button>
