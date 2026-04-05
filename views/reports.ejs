@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reports - Slam Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="dashboard">
+      <header class="dash-header">
+        <div>
+          <h1>Abuse Reports</h1>
+          <p class="muted">Open reports: <strong><%= openReportsCount %></strong></p>
+        </div>
+        <a class="btn ghost" href="/dashboard">Back to Dashboard</a>
+      </header>
+
+      <section class="card">
+        <% if (!reports.length) { %>
+          <p class="muted">No reports filed yet.</p>
+        <% } %>
+
+        <div class="responses">
+          <% reports.forEach((r) => { %>
+            <article class="response flagged">
+              <div class="response-top">
+                <strong>Reason: <%= r.reason %></strong>
+                <span class="status"><%= r.created_at %></span>
+              </div>
+              <p><strong>Reported by:</strong> <%= r.reporter_name || 'You' %></p>
+              <p><strong>Status:</strong> <%= r.status %></p>
+              <% if (r.notes) { %>
+                <p><strong>Notes:</strong> <%= r.notes %></p>
+              <% } %>
+              <p><strong>Entry snapshot:</strong> <%= r.first_impression %> | <%= r.best_memory %> | <%= r.one_word %></p>
+
+              <% if (r.status === 'open') { %>
+                <form class="row" method="POST" action="/reports/<%= r.id %>/resolve">
+                  <button class="btn" name="action" value="approve" type="submit">Approve Entry</button>
+                  <button class="btn danger" name="action" value="reject" type="submit">Reject Entry</button>
+                  <button class="btn ghost" name="action" value="dismiss" type="submit">Dismiss Report</button>
+                </form>
+              <% } %>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

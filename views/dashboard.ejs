@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard - Slam Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="dashboard">
+      <header class="dash-header">
+        <div>
+          <h1>Hi, <%= user.name %></h1>
+          <p class="muted">Pending approvals: <strong><%= pendingCount %></strong></p>
+        </div>
+        <div class="row">
+          <a class="btn ghost" id="tour-notifications" href="/notifications">Notifications (<%= unreadNotifications %> unread)</a>
+          <a class="btn ghost" id="tour-reports" href="/reports">Reports (<%= openReportsCount %> open)</a>
+          <a class="btn ghost" id="tour-timeline" href="/timeline">Memory Timeline</a>
+          <button class="btn ghost" id="start-onboarding-tour" type="button">Take Tour</button>
+          <form method="POST" action="/logout">
+            <button class="btn ghost" type="submit">Logout</button>
+          </form>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="row between">
+          <h2>Recent Notifications</h2>
+          <div class="row">
+            <form method="POST" action="/notifications/read-all">
+              <input type="hidden" name="redirect_to" value="/dashboard" />
+              <button class="btn ghost" type="submit">Mark all read</button>
+            </form>
+            <a class="btn ghost" href="/notifications">View all</a>
+          </div>
+        </div>
+
+        <% if (!recentNotifications.length) { %>
+          <p class="muted">No notifications yet.</p>
+        <% } %>
+
+        <div class="notifications-list">
+          <% recentNotifications.forEach((n) => { %>
+            <article class="notification-item <%= n.is_read ? 'read' : 'unread' %>">
+              <div>
+                <strong><%= n.title %></strong>
+                <p><%= n.body %></p>
+                <span class="status"><%= n.created_at %></span>
+              </div>
+              <div class="row">
+                <a class="btn ghost" href="<%= n.link_url || '/dashboard' %>">Open</a>
+                <% if (!n.is_read) { %>
+                  <form method="POST" action="/notifications/<%= n.id %>/read">
+                    <input type="hidden" name="redirect_to" value="/dashboard" />
+                    <button class="btn" type="submit">Mark read</button>
+                  </form>
+                <% } %>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+
+      <section class="stats-grid">
+        <article class="stat-card">
+          <h3>Total Entries</h3>
+          <p><%= stats.total %></p>
+        </article>
+        <article class="stat-card">
+          <h3>Approved</h3>
+          <p><%= stats.approved %></p>
+        </article>
+        <article class="stat-card">
+          <h3>Favorites</h3>
+          <p><%= stats.favorites %></p>
+        </article>
+        <article class="stat-card">
+          <h3>Flagged</h3>
+          <p><%= stats.flagged %></p>
+        </article>
+        <article class="stat-card">
+          <h3>Average Ratings</h3>
+          <p>Fun <%= stats.avgFun %> | Looks <%= stats.avgLooks %> | Kindness <%= stats.avgKindness %></p>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>Quick Insights</h2>
+        <% if (!topWords.length) { %>
+          <p class="muted">Insights appear after your first responses.</p>
+        <% } else { %>
+          <p class="muted">People often describe you as:</p>
+          <div class="row">
+            <% topWords.forEach((w) => { %>
+              <span class="pill"><%= w %></span>
+            <% }) %>
+          </div>
+        <% } %>
+      </section>
+
+      <section class="card" id="ai-summary-card">
+        <div class="row between">
+          <h2>AI Summary</h2>
+          <button class="btn ghost" id="refresh-ai-summary" type="button">Refresh AI Summary</button>
+        </div>
+        <p id="ai-summary-text"><%= aiInsights.summary %></p>
+        <p class="muted">Sentiment: <span id="ai-summary-sentiment"><%= aiInsights.sentiment %></span> | Confidence: <span id="ai-summary-confidence"><%= aiInsights.confidence %></span>%</p>
+      </section>
+
+      <section class="card">
+        <h2>Your Gamification</h2>
+        <p><strong>XP:</strong> <%= gamification.points %> | <strong>Streak:</strong> <%= gamification.streakDays %> day(s)</p>
+        <p class="muted">Next target: <%= gamification.nextBadge %></p>
+        <div class="row">
+          <% gamification.badges.forEach((badge) => { %>
+            <span class="pill"><%= badge %></span>
+          <% }) %>
+        </div>
+      </section>
+
+      <section class="grid-two">
+        <article class="card" id="tour-slam-link">
+          <h2>Your Slam Link</h2>
+          <p><a href="<%= formUrl %>" target="_blank"><%= formUrl %></a></p>
+          <img class="qr" src="<%= qrDataUrl %>" alt="QR Code" />
+          <p class="muted">Share this QR to collect slam entries.</p>
+          <div class="row">
+            <a class="btn ghost" href="/export/txt">Export Approved Entries (.txt)</a>
+            <a class="btn" href="/export/pdf">Export Scrapbook PDF</a>
+          </div>
+        </article>
+
+        <article class="card" id="tour-privacy-settings">
+          <h2>Profile & Privacy</h2>
+          <form method="POST" action="/settings">
+            <label>Name</label>
+            <input type="text" name="name" value="<%= user.name %>" required />
+
+            <label>Bio</label>
+            <textarea name="bio" rows="3"><%= user.bio || '' %></textarea>
+
+            <label>Photo URL</label>
+            <input type="url" name="photo_url" value="<%= user.photo_url || '' %>" />
+
+            <label>Email (for notifications)</label>
+            <input type="email" name="email" value="<%= user.email || '' %>" />
+
+            <label><input type="checkbox" name="is_public_form" <%= user.is_public_form ? 'checked' : '' %> /> Public slam form</label>
+            <label><input type="checkbox" name="allow_anonymous" <%= user.allow_anonymous ? 'checked' : '' %> /> Allow anonymous entries</label>
+            <label><input type="checkbox" name="require_approval" <%= user.require_approval ? 'checked' : '' %> /> Require approval before visible</label>
+            <label><input type="checkbox" name="email_notifications" <%= user.email_notifications ? 'checked' : '' %> /> Send email notifications (if SMTP is configured)</label>
+
+            <button class="btn" type="submit">Save Settings</button>
+          </form>
+        </article>
+      </section>
+
+      <section class="grid-two">
+        <article class="card">
+          <h2>Create Group</h2>
+          <form method="POST" action="/groups/create">
+            <label>Group Name</label>
+            <input type="text" name="name" placeholder="CSE 2026 Batch" required />
+            <button class="btn" type="submit">Create</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Join Group</h2>
+          <form method="POST" action="/groups/join">
+            <label>Invite Code</label>
+            <input type="text" name="invite_code" placeholder="ABC123" required />
+            <button class="btn" type="submit">Join</button>
+          </form>
+        </article>
+      </section>
+
+      <section class="card">
+        <h2>Your Groups</h2>
+        <% if (!groups.length) { %>
+          <p class="muted">No groups yet. Create one to organize slam memories by circles.</p>
+        <% } %>
+        <div class="responses">
+          <% groups.forEach((g) => { %>
+            <article class="response approved">
+              <div class="response-top">
+                <strong><%= g.name %></strong>
+                <span class="status">Code: <%= g.invite_code %></span>
+              </div>
+              <p><strong>Members:</strong> <%= g.member_count %></p>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+
+      <section class="card" id="tour-entries">
+        <h2>Received Entries</h2>
+        <form class="filter-grid" method="GET" action="/dashboard">
+          <label>Status
+            <select name="status">
+              <option value="all" <%= filters.status === 'all' ? 'selected' : '' %>>All</option>
+              <option value="approved" <%= filters.status === 'approved' ? 'selected' : '' %>>Approved</option>
+              <option value="pending" <%= filters.status === 'pending' ? 'selected' : '' %>>Pending</option>
+              <option value="rejected" <%= filters.status === 'rejected' ? 'selected' : '' %>>Rejected</option>
+              <option value="flagged" <%= filters.status === 'flagged' ? 'selected' : '' %>>Flagged</option>
+            </select>
+          </label>
+
+          <label>Group
+            <select name="group">
+              <option value="all" <%= filters.group === 'all' ? 'selected' : '' %>>All</option>
+              <% groups.forEach((g) => { %>
+                <option value="<%= g.id %>" <%= String(filters.group) === String(g.id) ? 'selected' : '' %>><%= g.name %></option>
+              <% }) %>
+            </select>
+          </label>
+
+          <label>Search
+            <input type="text" name="search" value="<%= filters.search %>" placeholder="name, memory, one word" />
+          </label>
+
+          <label>
+            <input type="checkbox" name="favorite" value="1" <%= filters.favorite === '1' ? 'checked' : '' %> /> Favorites only
+          </label>
+
+          <div class="row">
+            <button class="btn" type="submit">Apply</button>
+            <a class="btn ghost" href="/dashboard">Reset</a>
+          </div>
+        </form>
+
+        <% if (!responses.length) { %>
+          <p class="muted">No matching entries. Try different filters.</p>
+        <% } %>
+
+        <p class="muted">Showing <strong><%= responses.length %></strong> of <strong><%= responseCountAll %></strong> entries.</p>
+
+        <div class="responses">
+          <% responses.forEach((r) => { %>
+            <article class="response <%= r.status %>">
+              <div class="response-top">
+                <strong>
+                  <% if (r.is_anonymous) { %>
+                    Anonymous
+                  <% } else { %>
+                    <%= r.from_name || r.from_user_name || 'Someone' %>
+                  <% } %>
+                </strong>
+                <span class="status"><%= r.status %></span>
+              </div>
+              <p><strong>First impression:</strong> <%= r.first_impression %></p>
+              <p><strong>Best memory:</strong> <%= r.best_memory %></p>
+              <p><strong>One word:</strong> <%= r.one_word %></p>
+              <p><strong>Ratings:</strong> Fun <%= r.fun_rating %>/5, Looks <%= r.looks_rating %>/5, Kindness <%= r.kindness_rating %>/5</p>
+              <p><strong>Group:</strong> <%= r.group_name || 'General' %></p>
+              <% if (r.media_path) { %>
+                <div class="media-box">
+                  <% if ((r.media_type || '').startsWith('image/')) { %>
+                    <img src="<%= r.media_path %>" alt="Slam media" class="entry-media" />
+                  <% } else if ((r.media_type || '').startsWith('audio/')) { %>
+                    <audio controls class="entry-media-audio">
+                      <source src="<%= r.media_path %>" type="<%= r.media_type %>" />
+                    </audio>
+                  <% } %>
+                </div>
+              <% } %>
+              <% if (r.status === 'flagged' || r.is_flagged) { %>
+                <p class="warn"><strong>Moderation:</strong> <%= r.moderation_note || 'Flagged for review' %></p>
+              <% } %>
+              <p class="muted"><strong>Reports:</strong> <%= r.report_count || 0 %></p>
+
+              <form class="row" method="POST" action="/responses/<%= r.id %>/favorite">
+                <input type="hidden" name="favorite" value="<%= r.is_favorite ? 0 : 1 %>" />
+                <button class="btn ghost" type="submit"><%= r.is_favorite ? 'Unfavorite' : 'Favorite' %></button>
+              </form>
+
+              <form class="row" method="POST" action="/responses/<%= r.id %>/reset-slot">
+                <button class="btn ghost" type="submit">Reset Submitter Slot</button>
+              </form>
+
+              <form class="report-form" method="POST" action="/responses/<%= r.id %>/report">
+                <label>Report misuse</label>
+                <div class="row">
+                  <select name="reason" required>
+                    <option value="abusive">Abusive language</option>
+                    <option value="spam">Spam</option>
+                    <option value="harassment">Harassment</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <input type="text" name="notes" placeholder="Optional details" maxlength="280" />
+                  <button class="btn danger" type="submit">Report</button>
+                </div>
+              </form>
+
+              <% if (r.status === 'pending') { %>
+                <form class="row" method="POST" action="/responses/<%= r.id %>/moderate">
+                  <button class="btn" name="action" value="approve" type="submit">Approve</button>
+                  <button class="btn danger" name="action" value="reject" type="submit">Reject</button>
+                </form>
+              <% } %>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+    </main>
+
+    <div class="tour-overlay" id="tour-overlay" hidden>
+      <div class="tour-card">
+        <p class="tour-step" id="tour-step-label">Step 1 of 1</p>
+        <h3 id="tour-title">Welcome</h3>
+        <p id="tour-description">Let us walk through your dashboard.</p>
+        <div class="row between">
+          <button class="btn ghost" type="button" id="tour-skip">Skip</button>
+          <div class="row">
+            <button class="btn ghost" type="button" id="tour-prev">Back</button>
+            <button class="btn" type="button" id="tour-next">Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const refreshBtn = document.getElementById("refresh-ai-summary");
+      if (refreshBtn) {
+        refreshBtn.addEventListener("click", async () => {
+          refreshBtn.disabled = true;
+          refreshBtn.textContent = "Refreshing...";
+          try {
+            const res = await fetch("/api/insights/me", { headers: { "Accept": "application/json" } });
+            const data = await res.json();
+            if (data && data.ok && data.insights) {
+              document.getElementById("ai-summary-text").textContent = data.insights.summary;
+              document.getElementById("ai-summary-sentiment").textContent = data.insights.sentiment;
+              document.getElementById("ai-summary-confidence").textContent = data.insights.confidence;
+            }
+          } catch (_) {
+            // Keep current values on failure.
+          } finally {
+            refreshBtn.disabled = false;
+            refreshBtn.textContent = "Refresh AI Summary";
+          }
+        });
+      }
+
+      const tourOverlay = document.getElementById("tour-overlay");
+      const tourStepLabel = document.getElementById("tour-step-label");
+      const tourTitle = document.getElementById("tour-title");
+      const tourDescription = document.getElementById("tour-description");
+      const tourPrev = document.getElementById("tour-prev");
+      const tourNext = document.getElementById("tour-next");
+      const tourSkip = document.getElementById("tour-skip");
+      const startTourBtn = document.getElementById("start-onboarding-tour");
+
+      const tourSteps = [
+        {
+          selector: "#tour-notifications",
+          title: "Notifications",
+          description: "Check new slams, moderation actions, and activity updates here."
+        },
+        {
+          selector: "#tour-slam-link",
+          title: "Share Your QR Link",
+          description: "Share your slam link or QR so people can write entries about you."
+        },
+        {
+          selector: "#tour-privacy-settings",
+          title: "Privacy Controls",
+          description: "Control public access, anonymous entries, approval flow, and email alerts."
+        },
+        {
+          selector: "#tour-entries",
+          title: "Review Entries",
+          description: "Filter, favorite, moderate, and report entries in this section."
+        },
+        {
+          selector: "#ai-summary-card",
+          title: "AI + Gamification",
+          description: "Use AI summary and track XP badges to keep engagement fun."
+        }
+      ];
+
+      let tourIndex = 0;
+      let activeTarget = null;
+
+      function safeSetTourDone() {
+        try {
+          localStorage.setItem("slambook-tour-done", "1");
+        } catch (_) {
+          // Ignore storage restrictions.
+        }
+      }
+
+      function safeIsTourDone() {
+        try {
+          return localStorage.getItem("slambook-tour-done") === "1";
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function setTourVisible(visible) {
+        if (!tourOverlay) {
+          return;
+        }
+        tourOverlay.hidden = !visible;
+        tourOverlay.style.display = visible ? "grid" : "none";
+      }
+
+      function clearHighlight() {
+        if (activeTarget) {
+          activeTarget.classList.remove("tour-highlight");
+          activeTarget = null;
+        }
+      }
+
+      function closeTour(markDone) {
+        clearHighlight();
+        setTourVisible(false);
+        if (markDone) {
+          safeSetTourDone();
+        }
+      }
+
+      function renderTourStep() {
+        const step = tourSteps[tourIndex];
+        tourStepLabel.textContent = `Step ${tourIndex + 1} of ${tourSteps.length}`;
+        tourTitle.textContent = step.title;
+        tourDescription.textContent = step.description;
+
+        clearHighlight();
+        const target = document.querySelector(step.selector);
+        if (target) {
+          activeTarget = target;
+          target.classList.add("tour-highlight");
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+
+        tourPrev.disabled = tourIndex === 0;
+        tourNext.textContent = tourIndex === tourSteps.length - 1 ? "Finish" : "Next";
+      }
+
+      function startTour() {
+        tourIndex = 0;
+        setTourVisible(true);
+        renderTourStep();
+      }
+
+      if (!tourOverlay || !tourPrev || !tourNext || !tourSkip || !tourStepLabel || !tourTitle || !tourDescription) {
+        return;
+      }
+
+      if (startTourBtn) {
+        startTourBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          startTour();
+        });
+      }
+
+      tourPrev.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tourIndex > 0) {
+          tourIndex -= 1;
+          renderTourStep();
+        }
+      });
+
+      tourNext.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (tourIndex < tourSteps.length - 1) {
+          tourIndex += 1;
+          renderTourStep();
+          return;
+        }
+        closeTour(true);
+      });
+
+      tourSkip.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTour(true);
+      });
+
+      if (!safeIsTourDone()) {
+        startTour();
+      } else {
+        setTourVisible(false);
+      }
+    </script>
+  </body>
+</html>

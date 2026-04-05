@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Notifications - Slam Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="dashboard">
+      <header class="dash-header">
+        <div>
+          <h1>Notifications</h1>
+          <p class="muted">Unread: <strong><%= unreadNotifications %></strong></p>
+        </div>
+        <div class="row">
+          <form method="POST" action="/notifications/read-all">
+            <input type="hidden" name="redirect_to" value="/notifications" />
+            <button class="btn ghost" type="submit">Mark all read</button>
+          </form>
+          <a class="btn ghost" href="/dashboard">Back to Dashboard</a>
+        </div>
+      </header>
+
+      <section class="card">
+        <% if (!notifications.length) { %>
+          <p class="muted">No notifications yet.</p>
+        <% } %>
+
+        <div class="notifications-list">
+          <% notifications.forEach((n) => { %>
+            <article class="notification-item <%= n.is_read ? 'read' : 'unread' %>">
+              <div>
+                <strong><%= n.title %></strong>
+                <p><%= n.body %></p>
+                <span class="status"><%= n.created_at %></span>
+              </div>
+              <div class="row">
+                <a class="btn ghost" href="<%= n.link_url || '/dashboard' %>">Open</a>
+                <% if (!n.is_read) { %>
+                  <form method="POST" action="/notifications/<%= n.id %>/read">
+                    <input type="hidden" name="redirect_to" value="/notifications" />
+                    <button class="btn" type="submit">Mark read</button>
+                  </form>
+                <% } %>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

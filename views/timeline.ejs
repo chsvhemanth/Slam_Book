@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Timeline - Slam Book</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="dashboard">
+      <header class="dash-header">
+        <div>
+          <h1><%= me.name %>'s Memory Timeline</h1>
+          <p class="muted">Your approved slam journey in chronological order.</p>
+        </div>
+        <a class="btn ghost" href="/dashboard">Back to Dashboard</a>
+      </header>
+
+      <section class="timeline-wrap card">
+        <% if (!rows.length) { %>
+          <p class="muted">No approved entries yet. Approve entries to build your timeline.</p>
+        <% } %>
+
+        <div class="timeline-list">
+          <% rows.forEach((r) => { %>
+            <article class="timeline-item">
+              <div class="timeline-dot"></div>
+              <div class="timeline-card">
+                <div class="response-top">
+                  <strong><%= r.is_anonymous ? 'Anonymous' : (r.from_name || 'Someone') %></strong>
+                  <span class="status"><%= r.created_at %></span>
+                </div>
+                <p><strong>First impression:</strong> <%= r.first_impression %></p>
+                <p><strong>Best memory:</strong> <%= r.best_memory %></p>
+                <p><strong>One word:</strong> <%= r.one_word %></p>
+                <p><strong>Group:</strong> <%= r.group_name || 'General' %></p>
+              </div>
+            </article>
+          <% }) %>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
